@@ -21,3 +21,6 @@ Output/
 
 # Exported shopping lists, written next to the cache when testing
 list-export.*
+
+# Temporary files (scripts, probes, outputs)
+tmp/

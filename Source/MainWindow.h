@@ -116,6 +116,9 @@ private:
     void onSyncProgress(wxThreadEvent& event);
     void onSyncDone(wxThreadEvent& event);
     void onPageChanged(wxBookCtrlEvent& event);
+
+    // Changes the page by command; the focus then lands in the page.
+    void selectPage(int page);
     void onFlyerSelected(wxListEvent& event);
     void onClose(wxCloseEvent& event);
 
@@ -363,10 +366,10 @@ private:
     // controls it would focus exist. Set once the window is fully assembled.
     bool          layoutReady_ = false;
 
-    // Set while an arrow key pressed on the tab strip is being handled by the
-    // native control: the page it selects changes, but the focus stays on the
-    // strip, as on any Windows tab bar.
-    bool          arrowOnTabStrip_ = false;
+    // Set only inside selectPage. A page change seen with the focus on the tab
+    // strip and this flag clear came from the strip's own arrow keys (or a
+    // click on a tab): the focus then stays on the strip, as in Windows.
+    bool          selectingFromCode_ = false;
 
     // One place lookup at a time, off the UI thread. Joined on destruction.
     std::thread       localityThread_;

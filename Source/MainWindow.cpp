@@ -339,7 +339,7 @@ MainWindow::MainWindow(const wxString& title)
     // than presenting five empty lists with no explanation.
     if (db_.followedCount() == 0)
     {
-        book_->SetSelection(PageSettings);
+        selectPage(PageSettings);
         suppressPostalHint_ = true;
         postalField_->SetFocus();
         announce(loc::tr("Welcome. Enter your postal code, choose your banners, then press F5 to sync.",
@@ -591,7 +591,7 @@ void MainWindow::buildLayout()
 
     // Settings is built first but Flyers is what opens: the tab a returning user
     // wants is the one with this week's deals, not the one they configured once.
-    book_->SetSelection(PageFlyers);
+    selectPage(PageFlyers);
 }
 
 wxPanel* MainWindow::buildFlyersPage(wxNotebook* book)
@@ -1234,7 +1234,7 @@ void MainWindow::buildAccelerators()
                 return;
             }
 
-            book_->SetSelection(n);
+            selectPage(n);
         }, ID_TAB_1 + n);
 
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { openManual(); }, ID_HELP);
@@ -1246,7 +1246,7 @@ void MainWindow::buildAccelerators()
 
     Bind(wxEVT_MENU, [this](wxCommandEvent&)
     {
-        book_->SetSelection(PageSearch);
+        selectPage(PageSearch);
         searchField_->SetFocus();
         searchField_->SelectAll();
     }, ID_SEARCH);
@@ -1470,24 +1470,36 @@ void MainWindow::buildAccelerators()
         {
             const int count = static_cast<int>(book_->GetPageCount());
             const int step  = e.ShiftDown() ? count - 1 : 1;
-            book_->SetSelection((book_->GetSelection() + step) % count);
+            selectPage((book_->GetSelection() + step) % count);
             return;     // consumed
         }
 
-        // Arrow keys on the tab strip switch tabs, as on any Windows tab bar,
-        // and the focus stays on the strip: the native control does the
-        // switching and the reader announces the new tab itself. The flag
-        // tells onPageChanged not to move the focus into the page; Tab then
-        // enters it. Cleared once the key has been fully handled, so a later
-        // mouse click on a tab keeps its usual landing on the page.
-        if (FindFocus() == book_)
+        // Arrow keys on the tab strip behave as everywhere in Windows: they
+        // change the tab, the native control speaks its name, and the focus
+        // STAYS on the strip — Tab then enters the page. The native control
+        // does the switching; onPageChanged sees the focus still on the strip
+        // and leaves it there (see selectPage for the commands that do move it).
+        //
+        // At either end the native control does nothing and says nothing,
+        // which sounds like a dead key: "First," or "Last," and the tab name
+        // instead, as at the edge of any list in the family.
+        if (FindFocus() == book_ && !e.ControlDown() && !e.AltDown())
         {
             const int key = e.GetKeyCode();
-            if (key == WXK_LEFT || key == WXK_RIGHT
-                || key == WXK_NUMPAD_LEFT || key == WXK_NUMPAD_RIGHT)
+            const bool back = key == WXK_LEFT || key == WXK_UP
+                           || key == WXK_NUMPAD_LEFT || key == WXK_NUMPAD_UP;
+            const bool next = key == WXK_RIGHT || key == WXK_DOWN
+                           || key == WXK_NUMPAD_RIGHT || key == WXK_NUMPAD_DOWN;
+            if (back || next)
             {
-                arrowOnTabStrip_ = true;
-                CallAfter([this] { arrowOnTabStrip_ = false; });
+                const int sel  = book_->GetSelection();
+                const int last = static_cast<int>(book_->GetPageCount()) - 1;
+                if ((back && sel <= 0) || (next && sel >= last))
+                {
+                    announce(wxString(back ? "First, " : "Last, ")
+                             + book_->GetPageText(static_cast<size_t>(sel)));
+                    return;     // consumed: the native control would be silent
+                }
             }
         }
 
@@ -2856,7 +2868,7 @@ void MainWindow::startSync(int merchantId)
     const std::string code = postalCode();
     if (code.empty())
     {
-        book_->SetSelection(PageSettings);
+        selectPage(PageSettings);
         suppressPostalHint_ = true;
         postalField_->SetFocus();
         postalField_->SelectAll();
@@ -3060,7 +3072,7 @@ void MainWindow::rebuildInLanguage(bool french)
 
 void MainWindow::focusLanguageSetting()
 {
-    book_->SetSelection(PageSettings);
+    selectPage(PageSettings);
 
     if (languageChoice_ != nullptr)
         languageChoice_->SetFocus();
@@ -3397,6 +3409,16 @@ wxWindow* MainWindow::primaryControl(int page) const
     }
 }
 
+void MainWindow::selectPage(int page)
+{
+    // A page chosen by a command (Ctrl+Tab, Ctrl+1..5, a button that opens
+    // Settings) always lands in the page, even when the focus was on the strip:
+    // the strip keeps the focus only for its own arrow keys.
+    selectingFromCode_ = true;
+    book_->SetSelection(static_cast<size_t>(page));
+    selectingFromCode_ = false;
+}
+
 void MainWindow::onPageChanged(wxBookCtrlEvent& event)
 {
     // Favourite matches are recomputed on entry rather than kept live: they
@@ -3405,14 +3427,16 @@ void MainWindow::onPageChanged(wxBookCtrlEvent& event)
     if (event.GetSelection() == PageFavorites)
         reloadFavorites();
 
-    // Land on the control the tab is for. Leaving focus on the tab strip means
-    // arrow keys move between tabs instead of through the content, and the first
-    // thing announced is the tab name the user just chose — telling them nothing
-    // they did not already know.
+    // Land on the control the tab is for — except when the change came from
+    // an arrow key on the strip itself. There the user is browsing the tabs:
+    // the native control has just spoken the new name, and pulling the focus
+    // into the page would make the next arrow move through the content instead.
     //
-    // Except when the change came from an arrow key on the strip itself: there
-    // the user is browsing the tabs, and the focus stays where they are.
-    if (layoutReady_ && !arrowOnTabStrip_)
+    // Otherwise (Ctrl+Tab, Ctrl+1..5, a click) leaving the focus on the strip
+    // would mean the first thing announced is the tab name the user just
+    // chose — telling them nothing they did not already know.
+    const bool browsingStrip = FindFocus() == book_ && !selectingFromCode_;
+    if (layoutReady_ && !browsingStrip)
     {
         if (wxWindow* target = primaryControl(event.GetSelection()))
         {
