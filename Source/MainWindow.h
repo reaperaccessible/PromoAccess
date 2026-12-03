@@ -79,7 +79,9 @@ private:
     void reloadFlyerItems();
     void reloadFavorites();
     void reloadFavoriteMatches();
-    void reloadList();
+    // keepBanner: after removing items, the banner shown stays chosen even if
+    // nothing is left in it, instead of falling back to every banner.
+    void reloadList(bool keepBanner = false);
 
     // --- Actions --------------------------------------------------------------
     // `merchantId` 0 syncs every followed banner (F5); a specific id syncs just

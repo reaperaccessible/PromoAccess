@@ -1453,8 +1453,13 @@ void MainWindow::buildAccelerators()
 
         const wxString name = u8(listEntries_[row].name);
         db_.removeListEntry(listEntries_[row].id);
-        reloadList();
-        announce(loc::tr("Removed: ", "Retiré : ") + name);
+        reloadList(/*keepBanner=*/true);
+
+        // The empty list says nothing by itself when its last row goes: the
+        // user would press Delete again and hear "Nothing selected".
+        announce(loc::tr("Removed: ", "Retiré : ") + name
+                 + (listEntries_.empty() ? loc::tr(". Empty list.", ". Liste vide.")
+                                         : wxString()));
     }, ID_LIST_REMOVE);
 
     // --- Tab bar ---------------------------------------------------------------
@@ -1597,7 +1602,7 @@ void MainWindow::buildAccelerators()
         }
 
         const int removed = db_.removeExpiredListEntries();
-        reloadList();
+        reloadList(/*keepBanner=*/true);
 
         announce(wxString::Format(loc::tr("%d removed.", "%d retiré(s)."), removed));
         shoppingList_->SetFocus();
@@ -2720,7 +2725,7 @@ void MainWindow::reloadFavoriteMatches()
     }
 }
 
-void MainWindow::reloadList()
+void MainWindow::reloadList(bool keepBanner)
 {
     listEntriesAll_ = db_.listEntries();
 
@@ -2734,6 +2739,21 @@ void MainWindow::reloadList()
             && std::find(present.begin(), present.end(), name) == present.end())
         {
             present.push_back(name);
+        }
+    }
+
+    // Removing the last item of the banner being shown used to drop that banner
+    // from the dropdown, so the filter fell back to every banner and the list
+    // under the user's fingers filled with OTHER stores' items — the next
+    // Delete then removed something from a list they were not looking at. The
+    // banner stays, empty, until the user picks another one.
+    if (keepBanner)
+    {
+        const wxString wanted = u8(db_.setting(kSettingListBan));
+        if (!wanted.empty()
+            && std::find(present.begin(), present.end(), wanted) == present.end())
+        {
+            present.push_back(wanted);
         }
     }
 
