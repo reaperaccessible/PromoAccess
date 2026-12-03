@@ -715,6 +715,18 @@ wxPanel* MainWindow::buildSearchPage(wxNotebook* book)
     sizer->Add(searchMaxPrice_, 0, wxEXPAND | wxLEFT | wxRIGHT, border);
     searchMaxPrice_->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent&) { runSearch(); });
 
+    // Leaving a search field selects its text, so coming back to it one key
+    // replaces or erases the old search — no Ctrl+A, no holding Backspace.
+    // Done on the way OUT rather than on the way in: the edit control keeps its
+    // selection while away, so the reader hears it with the field and nothing
+    // extra is said after the focus lands.
+    for (wxTextCtrl* field : { searchField_, searchMaxPrice_ })
+        field->Bind(wxEVT_KILL_FOCUS, [field](wxFocusEvent& e)
+        {
+            field->SelectAll();
+            e.Skip();
+        });
+
     auto* buttons = new wxBoxSizer(wxHORIZONTAL);
     auto* go = new wxButton(page, ID_SEARCH,
                             loc::tr("Search (Ctrl+R)", "Rechercher (Ctrl+R)"));
