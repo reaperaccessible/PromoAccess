@@ -1480,9 +1480,10 @@ void MainWindow::buildAccelerators()
         // does the switching; onPageChanged sees the focus still on the strip
         // and leaves it there (see selectPage for the commands that do move it).
         //
-        // At either end the native control does nothing and says nothing,
-        // which sounds like a dead key: "First," or "Last," and the tab name
-        // instead, as at the edge of any list in the family.
+        // At either end the native control stops dead and says nothing. The
+        // arrows wrap around instead, like Ctrl+Tab: the last tab goes to the
+        // first and back. SetSelection is called directly, not selectPage,
+        // so onPageChanged still sees the strip browsing and keeps the focus.
         if (FindFocus() == book_ && !e.ControlDown() && !e.AltDown())
         {
             const int key = e.GetKeyCode();
@@ -1496,9 +1497,8 @@ void MainWindow::buildAccelerators()
                 const int last = static_cast<int>(book_->GetPageCount()) - 1;
                 if ((back && sel <= 0) || (next && sel >= last))
                 {
-                    announce(wxString(back ? "First, " : "Last, ")
-                             + book_->GetPageText(static_cast<size_t>(sel)));
-                    return;     // consumed: the native control would be silent
+                    book_->SetSelection(static_cast<size_t>(back ? last : 0));
+                    return;     // consumed: the native control would stop dead
                 }
             }
         }
